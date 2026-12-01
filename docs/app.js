@@ -1316,6 +1316,23 @@
       };
     });
   }
+  /* Team members (leader): tidy rows. Name + login status on line one, Remove on the right; the actions a member still needs sit on their own line below.
+     With REDEFINE Login on, members who still need linking are listed first. */
+  function teamList(me) {
+    var useLogin = !!CFG.loginApi, all = S.data.agents.slice().sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); });
+    var one = function (a) {
+      var mine = a.id === me.id, need = useLogin && !a.linked;
+      var acts = (need ? '<button class="btn sm" data-rlink="' + a.id + '">🔗 Link login</button>' : '') + (!mine && !(useLogin && a.linked) ? '<button class="btn sm" data-rpin="' + a.id + '">🔑 Reset PIN</button>' : '');
+      return '<div class="tm"><div class="row">' + avatar(a.id, true) + '<div class="grow tm-name">' + esc(a.name) + (a.role === 'leader' ? ' <span class="faint">leader</span>' : '') + (mine ? ' <span class="faint">(you)</span>' : '') +
+        (useLogin ? '<div class="faint">' + (a.linked ? '✅ Login linked' : '⚠️ No login yet') + '</div>' : '') + '</div>' +
+        (mine ? '' : '<button class="btn sm danger" data-rm="' + a.id + '">Remove</button>') + '</div>' + (acts ? '<div class="tm-acts">' + acts + '</div>' : '') + '</div>';
+    };
+    var head = '<h3 style="margin-top:16px">Team members (' + all.length + ')</h3>';
+    if (!useLogin) return head + all.map(one).join('');
+    var need = all.filter(function (a) { return !a.linked; }), ok = all.filter(function (a) { return a.linked; });
+    return head + (need.length ? '<div class="tm-head">⚠️ No login yet (' + need.length + ')</div>' + need.map(one).join('') : '') +
+      (ok.length ? '<div class="tm-head">✅ Login linked (' + ok.length + ')</div>' + ok.map(one).join('') : '');
+  }
   function remindWhatsApp() {
     var cm = curMonth(), rows = CORE.bonusTable(S.data.agents, S.data.posts, S.data.refs, cm, S.data.rates);
     var none = rows.filter(function (x) { return !x.approach; }).map(function (x) { return x.name; });
@@ -1406,7 +1423,7 @@
       html += '<div class="card"><h2>Leader settings · bonus rates (RM)</h2><div class="tiles" style="grid-template-columns:1fr 1fr 1fr;margin:8px 0">' +
         [['lead', 'Per lead'], ['appt', 'Per appointment'], ['close', 'Per close']].map(function (x) { return '<label class="field" style="margin:0"><span>' + x[1] + '</span><input data-rate="' + x[0] + '" inputmode="decimal" value="' + R[x[0]] + '"></label>'; }).join('') +
         '</div><button class="btn sm primary" id="me-rate-save">Save rates</button><span class="faint"> Approach is counted, not paid.</span>' +
-        '<h3 style="margin-top:16px">Team members (' + S.data.agents.length + ')</h3>' + S.data.agents.map(function (a) { return '<div class="row" style="padding:5px 0">' + avatar(a.id, true) + '<div class="grow">' + esc(a.name) + (a.role === 'leader' ? ' <span class="faint">leader</span>' : '') + '</div>' + (CFG.loginApi ? (a.linked ? '<span class="faint" style="margin-right:6px">✅ login</span>' : '<button class="btn sm" data-rlink="' + a.id + '">🔗 Link login</button> ') : '') + (a.id !== me.id ? (CFG.loginApi && a.linked ? '' : '<button class="btn sm" data-rpin="' + a.id + '">🔑 Reset PIN</button> ') + '<button class="btn sm danger" data-rm="' + a.id + '">Remove</button>' : '') + '</div>'; }).join('') + '</div>';
+        teamList(me) + '</div>';
     }
     html += '<div class="card"><h2>Privacy rules</h2><ul class="steps muted"><li>📷 The original photo is read once by AI and never saved. Only the covered photo is kept.</li><li>👀 Team sees: agent name, client names, count, covered photo, comments.</li><li>🔒 Only the agent and leader see age, phone, gender and remarks.</li><li>📷 Photos (name list + roadshow selfie) are deleted 30 days after the leader approves, to save space.</li><li>🗑 After 3 months, phone, age, gender, remarks and the referrer\'s name are deleted automatically. The referred names stay.</li><li>📤 WhatsApp shares never include client names or numbers.</li></ul></div>' +
       (CFG.loginApi ? '' : '<div style="text-align:center;margin:20px 0 0"><button class="btn sm" id="me-pin">🔑 Change my PIN</button></div>') +
