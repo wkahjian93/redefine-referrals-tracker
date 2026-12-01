@@ -1296,11 +1296,24 @@
     earners.forEach(function (x, i) { lines.push((i + 1) + '. ' + x.name + ' — ' + x.leads + ' leads / ' + x.appt + ' appt / ' + x.close + ' close → *RM' + x.total + '*'); });
     if (!earners.length) lines.push('No approved bonus this month yet.');
     lines.push('*Total: RM' + sum('total') + '*' + (paid ? ' · paid ✅' : ''));
-    if (forfeit) lines.push('', '⛔ ' + forfeit + ' name' + (forfeit === 1 ? ' was' : 's were') + ' not called within ' + (S.data.callDays || 14) + ' days. Call early, keep your bonus! 📞');
+    if (forfeit) {
+      /* who lost how many lead bonuses (not called within the call days, or called too late), biggest first */
+      lines.push('', '⛔ *Forfeited* (not called within ' + (S.data.callDays || 14) + ' days): ' + forfeit + ' name' + (forfeit === 1 ? '' : 's') + ' · RM' + forfeit * R.lead + ' missed');
+      rows.filter(function (x) { return x.leadsForfeit; }).sort(function (a, b) { return b.leadsForfeit - a.leadsForfeit || a.name.localeCompare(b.name); })
+        .forEach(function (x) { lines.push('• ' + x.name + ' — ' + x.leadsForfeit + ' name' + (x.leadsForfeit === 1 ? '' : 's') + ' (RM' + x.leadsForfeit * R.lead + ')'); });
+      lines.push('Call early, keep your bonus! 📞');
+    }
     lines.push('', 'Hardwork on purpose. No magic, just basic. 💪', '👉 ' + link);
-    modal('<h2>📊 ' + monthName(mk) + ' report</h2><div class="faint">Everyone in the group will see each agent\'s bonus. Edit if you like; WhatsApp will ask you to pick the group.</div><textarea id="wa-text" style="min-height:240px">' + esc(lines.join('\n')) + '</textarea><div class="btns"><button class="btn" data-n>Cancel</button><button class="btn wa" data-y>Open WhatsApp</button></div>', function (m, close) {
+    modal('<h2>📊 ' + monthName(mk) + ' report</h2><div class="faint">Everyone in the group will see each agent\'s bonus. Edit if you like; WhatsApp will ask you to pick the group.</div><textarea id="wa-text" style="min-height:240px">' + esc(lines.join('\n')) + '</textarea><div class="btns"><button class="btn" data-n>Cancel</button><button class="btn" data-c>📋 Copy for WhatsApp</button><button class="btn wa" data-y>Open WhatsApp</button></div>', function (m, close) {
       m.querySelector('[data-n]').onclick = close;
       m.querySelector('[data-y]').onclick = function () { var t = m.querySelector('#wa-text').value; close(); window.location.href = 'https://wa.me/?text=' + encodeURIComponent(t); };
+      /* copy the (edited) text so the leader can open any WhatsApp chat and paste */
+      m.querySelector('[data-c]').onclick = function () {
+        var ta = m.querySelector('#wa-text'), btn = this;
+        var done = function (ok) { if (ok) { btn.textContent = '✅ Copied'; toast('Copied 📋', 'Open WhatsApp and paste it in the group.'); setTimeout(function () { btn.textContent = '📋 Copy for WhatsApp'; }, 2500); } else toast('Not copied', 'Press and hold the text, Select all, then Copy.'); };
+        var old = function () { var ok = false; try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); ok = document.execCommand('copy'); } catch (e) {} done(ok); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { done(true); }, old); else old();
+      };
     });
   }
   function remindWhatsApp() {
