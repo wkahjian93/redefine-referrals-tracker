@@ -211,3 +211,100 @@ table.data td.n, table.data th.n { text-align: right; }
 .tm-acts .btn { flex: 1; white-space: nowrap; }
 .tm .btn { white-space: nowrap; flex-shrink: 0; }
 .tm-head { margin: 14px 0 4px; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: var(--faint); }
+
+/* ===== iPhone feel: depth + motion =====
+   One easing family like iOS: --ease (quick out, soft landing) and --spring (tiny overshoot).
+   3D comes from layered shadows (tight contact + soft far) and a thin top highlight, not heavy blur, so cheap Androids stay smooth.
+   backdrop-filter only on the top bar and the bottom tab bar. Reduced motion turns it all off (bottom of this block).
+   JS side (app.js): modal close ghost + swipe down, View Transitions on screen change, cards rise on first show. */
+:root { --ease: cubic-bezier(.32,.72,0,1); --spring: cubic-bezier(.34,1.36,.64,1);
+  --sh1: 0 1px 1px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.05), 0 10px 24px -8px rgba(16,24,40,.10);
+  --sh2: 0 2px 4px rgba(16,24,40,.06), 0 12px 32px -6px rgba(16,24,40,.18);
+  --hi: inset 0 1px 0 rgba(255,255,255,.7); }
+@media (prefers-color-scheme: dark) { :root {
+  --sh1: 0 1px 1px rgba(0,0,0,.35), 0 8px 22px -8px rgba(0,0,0,.55);
+  --sh2: 0 2px 4px rgba(0,0,0,.4), 0 14px 36px -6px rgba(0,0,0,.65);
+  --hi: inset 0 1px 0 rgba(255,255,255,.06); } }
+
+/* surfaces float */
+.card, .tile { box-shadow: var(--hi), var(--sh1); }
+.card, .tile { border-color: color-mix(in srgb, var(--line) 75%, transparent); }
+.milestone { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), var(--sh2); }
+.pick-card { box-shadow: inset 0 1px 0 rgba(255,255,255,.7), var(--sh1); }
+.photo-box { box-shadow: inset 0 1px 2px rgba(0,0,0,.06); }
+/* top bar: dark glass with a soft lower edge */
+.top { background: color-mix(in srgb, var(--ink) 88%, transparent); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+  box-shadow: inset 0 -1px 0 rgba(255,255,255,.06), 0 6px 18px -10px rgba(0,0,0,.45); }
+.icon-btn { box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+.icon-btn.on { box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 3px 10px -2px rgba(232,176,75,.55); }
+/* bottom bar: real iOS glass */
+.tabs { background: color-mix(in srgb, var(--card) 74%, transparent); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+  border-top: .5px solid color-mix(in srgb, var(--line) 80%, transparent); box-shadow: 0 -8px 24px -14px rgba(0,0,0,.25); }
+.tab { transition: color .25s var(--ease); }
+.tab:not(.snap) i { transition: transform .35s var(--spring); }
+.tab.active:not(.snap) i { transform: translateY(-1px) scale(1.08); }
+/* Snap: raised glossy gold dome */
+.tab.snap i { background: radial-gradient(120% 90% at 30% 20%, #F6CF7E 0%, var(--gold) 55%, var(--gold-deep) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 -3px 6px rgba(0,0,0,.12), 0 3px 6px rgba(232,176,75,.35), 0 14px 26px -6px rgba(232,176,75,.6);
+  transition: transform .35s var(--spring); }
+/* buttons: a light top edge so they look pressable */
+.btn { box-shadow: var(--hi), 0 1px 2px rgba(16,24,40,.06); }
+.btn.primary { background-image: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 4px rgba(0,0,0,.18), 0 8px 18px -8px rgba(0,0,0,.45); }
+.btn.gold, .btn.wa { background-image: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,0)); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 2px 4px rgba(0,0,0,.1), 0 8px 18px -8px rgba(185,133,31,.5); }
+.btn.wa { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 4px rgba(0,0,0,.1), 0 8px 18px -8px rgba(37,211,102,.5); }
+.btn:disabled { box-shadow: none; }
+@media (prefers-color-scheme: dark) { .btn.primary { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 2px 4px rgba(0,0,0,.3), 0 8px 18px -8px rgba(185,133,31,.5); } }
+.seg button { box-shadow: var(--hi), 0 1px 2px rgba(16,24,40,.05); transition: transform .35s var(--spring), background-color .25s var(--ease), color .25s var(--ease), box-shadow .25s var(--ease); }
+.seg button.on { box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 4px 10px -4px rgba(11,12,16,.5); }
+.toast { box-shadow: var(--hi), var(--sh2); animation: drop .45s var(--spring); }
+
+/* press feedback: everything tappable sinks a little and springs back */
+.btn, .icon-btn, .pick-card, a.card, .toast { transition: transform .35s var(--spring), opacity .2s, box-shadow .25s var(--ease), background-color .2s, color .2s; }
+.btn:active:not(:disabled), .icon-btn:active, .seg button:active { transform: scale(.95); transition-duration: .08s; }
+a.card:active, .pick-card:active, .toast:active { transform: scale(.98); transition-duration: .1s; }
+.tab:active i { transform: scale(.85); transition-duration: .08s; }
+.tab.snap:active i { transform: scale(.9); transition-duration: .1s; }
+
+/* box (bottom sheet): springs up, the page behind dims; swipe down closes (app.js) */
+.modal-bg { background: rgba(0,0,0, calc(.5 * var(--scrim, 1))); animation: scrimin .32s var(--ease); }
+.modal { animation: sheetin .5s var(--ease); position: relative; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 -12px 40px rgba(0,0,0,.22); will-change: transform; }
+.modal.can-swipe::before { content: ''; position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.modal.dragging { animation: none; transition: none; }
+.modal.snap { transition: transform .45s var(--ease); }
+@keyframes sheetin { from { transform: translate3d(0, 100%, 0); } }
+@keyframes scrimin { from { background-color: rgba(0,0,0,0); } }
+.modal-ghost { pointer-events: none; z-index: 89; animation: scrimout .3s var(--ease) forwards; }
+.modal-ghost .modal { animation: sheetout .32s var(--ease) forwards; }
+@keyframes scrimout { to { background-color: rgba(0,0,0,0); } }
+@keyframes sheetout { to { transform: translate3d(0, 105%, 0); } }
+@media (min-width: 760px) { .modal.can-swipe::before { display: none; } }
+
+/* cards rise in on the first show of a screen (app.js adds .enter), first 8 staggered */
+#view.enter > .card, #view.enter > .tiles, #view.enter > a.card { animation: rise .45s var(--ease) both; }
+#view.enter > :nth-child(2) { animation-delay: .03s; } #view.enter > :nth-child(3) { animation-delay: .06s; } #view.enter > :nth-child(4) { animation-delay: .09s; }
+#view.enter > :nth-child(5) { animation-delay: .12s; } #view.enter > :nth-child(6) { animation-delay: .15s; } #view.enter > :nth-child(7) { animation-delay: .18s; }
+#view.enter > :nth-child(8) { animation-delay: .21s; } #view.enter > :nth-child(n+9) { animation: none; }
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+
+/* screen change (View Transitions; browsers without it switch instantly). The top bar and bottom bar stay still;
+   tabs cross-fade, going deeper pushes in from the right, going back slides out to the right. */
+.top { view-transition-name: topbar; }
+.tabs { view-transition-name: tabbar; }
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: var(--ease); }
+html[data-nav=push]::view-transition-old(root) { animation: .42s var(--ease) both vt-out-l; }
+html[data-nav=push]::view-transition-new(root) { animation: .42s var(--ease) both vt-in-r; }
+html[data-nav=back]::view-transition-old(root) { animation: .42s var(--ease) both vt-out-r; z-index: 2; }
+html[data-nav=back]::view-transition-new(root) { animation: .42s var(--ease) both vt-in-l; }
+html[data-nav=fade]::view-transition-old(root) { animation: .2s ease-out both vt-fade-out; }
+html[data-nav=fade]::view-transition-new(root) { animation: .28s var(--ease) both vt-fade-in; }
+@keyframes vt-in-r { from { transform: translateX(100%); box-shadow: -12px 0 30px rgba(0,0,0,.18); } to { box-shadow: -12px 0 30px rgba(0,0,0,0); } }
+@keyframes vt-out-l { to { transform: translateX(-28%); filter: brightness(.82); } }
+@keyframes vt-out-r { to { transform: translateX(100%); } }
+@keyframes vt-in-l { from { transform: translateX(-28%); filter: brightness(.82); } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; transform: scale(.985); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

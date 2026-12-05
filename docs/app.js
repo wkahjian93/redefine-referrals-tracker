@@ -73,11 +73,79 @@
   }
   function modal(html, wire) {
     var bg = h('<div class="modal-bg"><div class="modal">' + html + '</div></div>');
-    function close() { bg.remove(); }
+    function close() { if (bg.parentNode) modalGhost(bg); bg.remove(); }
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     document.getElementById('modal-root').appendChild(bg);
+    bg._close = close;
     if (wire) wire(bg, close);
+    if (!bg.classList.contains('must')) bg.firstChild.classList.add('can-swipe');   // boxes that must be answered never swipe away
     return close;
+  }
+  /* iPhone feel: closing slides the box down. A copy animates out on its own layer and the real box is removed at once,
+     so code that closes one box and opens the next straight away keeps working (ids are stripped from the copy). */
+  function reducedMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function modalGhost(bg) {
+    if (reducedMotion()) return;
+    var sh = bg.firstChild, g = bg.cloneNode(true), cs = g.firstChild, cur = sh.style.transform;
+    g.classList.add('modal-ghost'); g.setAttribute('aria-hidden', 'true');
+    if (bg.style.getPropertyValue('--scrim')) g.style.setProperty('--scrim', bg.style.getPropertyValue('--scrim'));
+    g.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id'); });
+    var oc = sh.querySelectorAll('canvas'), nc = cs.querySelectorAll('canvas');
+    for (var i = 0; i < oc.length; i++) { try { nc[i].width = oc[i].width; nc[i].height = oc[i].height; nc[i].getContext('2d').drawImage(oc[i], 0, 0); } catch (e) {} }
+    cs.classList.remove('dragging', 'snap'); cs.style.transform = '';
+    document.body.appendChild(g); cs.scrollTop = sh.scrollTop;
+    if (cur) { cs.style.animation = 'none'; cs.style.transform = cur; cs.offsetWidth; cs.style.transition = 'transform .3s cubic-bezier(.32,.72,0,1)'; cs.style.transform = 'translate3d(0,105%,0)'; }
+    setTimeout(function () { g.remove(); }, 360);
+  }
+  /* swipe a box down to close it (phone width only, only from the top of the box; once something is typed it stretches but stays) */
+  var SW = null;
+  document.addEventListener('touchstart', function (ev) {
+    SW = null;
+    var sh = ev.target.closest && ev.target.closest('#modal-root .modal.can-swipe'); if (!sh || ev.touches.length > 1 || innerWidth >= 760) return;
+    if (ev.target.closest('input, textarea, select, canvas, .canvas-wrap, .photo-strip, .scroll-x, label') || sh.scrollTop > 0) return;
+    SW = {sh: sh, y: ev.touches[0].clientY, x: ev.touches[0].clientX, t: Date.now(), dy: 0, on: false};
+  }, {passive: true});
+  document.addEventListener('touchmove', function (ev) {
+    if (!SW) return;
+    var dy = ev.touches[0].clientY - SW.y, dx = ev.touches[0].clientX - SW.x;
+    if (!SW.on) {
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || SW.sh.scrollTop > 0) { SW = null; return; }
+      SW.on = true; SW.sh.classList.remove('snap'); SW.sh.classList.add('dragging');
+    }
+    if (ev.cancelable) ev.preventDefault();
+    SW.dy = Math.max(0, dy); if (SW.sh.classList.contains('dirty')) SW.dy = Math.pow(SW.dy, .75);
+    SW.sh.style.transform = 'translate3d(0,' + SW.dy + 'px,0)';
+    SW.sh.parentNode.style.setProperty('--scrim', String(Math.max(.15, 1 - SW.dy / (SW.sh.offsetHeight || 600))));
+  }, {passive: false});
+  function swipeEnd() {
+    if (!SW) return; var s = SW; SW = null; if (!s.on) return;
+    var v = s.dy / Math.max(1, Date.now() - s.t), sh = s.sh, bg = sh.parentNode;
+    sh.classList.remove('dragging');
+    if (!sh.classList.contains('dirty') && bg._close && (s.dy > Math.min(140, sh.offsetHeight * .3) || (v > .5 && s.dy > 30))) return bg._close();
+    bg.style.removeProperty('--scrim');
+    sh.classList.add('snap'); sh.style.transform = '';
+    setTimeout(function () { sh.classList.remove('snap'); }, 460);
+  }
+  document.addEventListener('touchend', swipeEnd); document.addEventListener('touchcancel', swipeEnd);
+  document.addEventListener('input', function (ev) { var sh = ev.target.closest && ev.target.closest('#modal-root .modal'); if (sh && /INPUT|TEXTAREA/.test(ev.target.tagName) && ev.target.type !== 'checkbox' && ev.target.type !== 'radio') sh.classList.add('dirty'); });
+  document.addEventListener('touchstart', function () {}, {passive: true});   // lets iPhone show the press-down look (:active)
+  /* screens: sibling tabs cross-fade, going deeper pushes in from the right, going back slides to the left (View Transitions) */
+  var TABS = {feed: 1, board: 1, snap: 1, leads: 1, me: 1};
+  function navKind(from, to) {
+    if (!from || from === to) return '';
+    if (TABS[from] && TABS[to]) return 'fade';
+    if (TABS[from]) return 'push'; if (TABS[to]) return 'back';
+    return 'fade';
+  }
+  function withMotion(kind, fn) {
+    if (!kind || !document.startViewTransition || reducedMotion() || document.hidden) return fn();
+    var de = document.documentElement; de.dataset.nav = kind;
+    try {
+      var vt = document.startViewTransition(fn);
+      vt.ready.catch(function () {}); vt.updateCallbackDone.catch(function () {});
+      vt.finished.then(function () { if (de.dataset.nav === kind) delete de.dataset.nav; }, function () { delete de.dataset.nav; });
+    } catch (e) { delete de.dataset.nav; fn(); }
   }
   function confirmBox(title, body, yes, danger) {
     return new Promise(function (ok) {
@@ -95,7 +163,7 @@
       '<label class="field"><span>Type it again</span><input id="np2" inputmode="numeric" type="password" maxlength="6"></label>' +
       '<div class="err" id="np-err"></div><div class="btns">' + (forced ? '' : '<button class="btn" data-n>Cancel</button>') + '<button class="btn gold" data-y>Save my PIN</button></div>', function (m, close) {
       var done = function () { S.pinOpen = false; close(); };
-      if (forced) { var bg = m; bg.addEventListener('click', function (e) { if (e.target === bg) e.stopImmediatePropagation(); }, true); }
+      if (forced) { var bg = m; bg.classList.add('must'); bg.addEventListener('click', function (e) { if (e.target === bg) e.stopImmediatePropagation(); }, true); }
       if (m.querySelector('[data-n]')) m.querySelector('[data-n]').onclick = done;
       m.addEventListener('click', function (e) { if (!forced && e.target === m) S.pinOpen = false; });
       m.querySelector('[data-y]').onclick = function () {
@@ -314,10 +382,16 @@
   function route() {
     var p = (location.hash || '#/feed').slice(2).split('/');
     route.current = p[0] || 'feed'; route.arg = p[1] || '';
+    var keep = route.keepModal;
     if (!route.keepModal) document.getElementById('modal-root').innerHTML = ''; route.keepModal = false;
     if (route.current === 'feed' || route.current === 'post') mark('feed');
     if (route.current === 'chat') { location.replace('#/feed'); return; }   // team chat was removed (2026-11-12)
-    render(); window.scrollTo(0, 0);
+    var from = route.shown; route.shown = route.current;
+    withMotion(S.auth && S.data && !keep ? navKind(from, route.current) : '', function () {
+      render(); window.scrollTo(0, 0);
+      var v = document.getElementById('view');   // first show of a screen: its cards rise in (not on later redraws)
+      if (v && from !== route.current && route.current !== 'snap' && !reducedMotion()) v.classList.add('enter');
+    });
   }
   window.addEventListener('hashchange', route);
 
